@@ -1,15 +1,15 @@
 {
   "info": {
-    "name": "ShopEase US-001 + US-002 API",
+    "name": "ShopEase US-001 + US-002 + US-003 API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://127.0.0.1:5000" },
-    { "key": "userId", "value": "1" }
+    { "key": "userId",  "value": "1" }
   ],
   "item": [
     {
-      "name": "Health Check",
+      "name": "US-001 Health Check",
       "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
     },
     {
@@ -73,6 +73,18 @@
     {
       "name": "US-002 Sign Out",
       "request": { "method": "POST", "url": "{{baseUrl}}/api/signout" }
+    },
+    {
+      "name": "US-003 Session Status",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/session" }
+    },
+    {
+      "name": "US-003 Account Profile (Protected)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/account/profile" }
+    },
+    {
+      "name": "US-003 Account Orders (Protected)",
+      "request": { "method": "GET", "url": "{{baseUrl}}/api/account/orders" }
     }
   ]
 }

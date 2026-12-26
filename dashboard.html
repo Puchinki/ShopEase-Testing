@@ -5,44 +5,150 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ShopEase | My account</title>
   <style>
-    :root { --ink:#182230; --muted:#667085; --brand:#2855c5; --radius:16px;
+    :root { --ink:#182230; --muted:#667085; --brand:#2855c5; --brand-dark:#1d429f;
+      --danger:#b42318; --radius:16px;
       font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
     * { box-sizing:border-box; }
     body { margin:0; min-height:100vh; color:var(--ink);
-      background:linear-gradient(145deg,#f4f7ff 0%,#f9fbff 45%,#eef3fa 100%);
-      display:grid; place-items:center; padding:24px; }
+      background:linear-gradient(145deg,#f4f7ff 0%,#f9fbff 45%,#eef3fa 100%); }
+    .topbar { height:72px; display:flex; align-items:center; justify-content:space-between;
+      padding:0 clamp(20px,5vw,72px); background:rgba(255,255,255,.88);
+      border-bottom:1px solid #e7ebf2; }
+    .brand { display:flex; align-items:center; gap:11px; font-weight:800; font-size:21px;
+      color:var(--ink); text-decoration:none; }
+    .brand-mark { width:35px; height:35px; display:grid; place-items:center; color:#fff;
+      background:var(--brand); border-radius:11px; font-weight:900; }
+    .nav { display:flex; align-items:center; gap:18px; font-size:13px; }
+    .nav a { color:var(--muted); text-decoration:none; font-weight:600; }
+    .nav a:hover { color:var(--brand); }
+    .account-menu { position:relative; }
+    .account-btn { display:flex; align-items:center; gap:8px; padding:8px 14px;
+      border:1px solid #cfd7e3; border-radius:10px; background:#fff; font-weight:700;
+      font-size:13px; cursor:pointer; color:var(--ink); }
+    .account-btn:hover { border-color:var(--brand); }
+    .avatar { width:26px; height:26px; display:grid; place-items:center; border-radius:50%;
+      background:var(--brand); color:#fff; font-weight:900; font-size:12px; }
+    .dropdown { position:absolute; right:0; top:calc(100% + 8px); min-width:220px;
+      background:#fff; border:1px solid #e5eaf1; border-radius:12px; padding:6px;
+      box-shadow:0 18px 50px rgba(27,48,84,.15); display:none; z-index:50; }
+    .dropdown.open { display:block; }
+    .dropdown a, .dropdown button { display:block; width:100%; text-align:left;
+      padding:10px 12px; border:0; background:transparent; border-radius:8px;
+      font-size:13px; color:var(--ink); text-decoration:none; cursor:pointer;
+      font-weight:600; }
+    .dropdown a:hover, .dropdown button:hover { background:#f0f4ff; color:var(--brand); }
+    .dropdown hr { border:0; border-top:1px solid #edf0f5; margin:6px 4px; }
+    .dropdown .danger { color:var(--danger); }
+    .dropdown .danger:hover { background:#fff1f0; color:var(--danger); }
+    main { width:min(100% - 32px, 900px); margin:42px auto 56px; }
     .card { background:#fff; border:1px solid #e5eaf1; border-radius:var(--radius);
-      padding:36px 32px; width:min(100%,460px); text-align:center;
-      box-shadow:0 18px 50px rgba(27,48,84,.07); }
-    h1 { margin:0 0 8px; font-size:26px; }
-    p  { margin:0 0 22px; color:var(--muted); font-size:14px; }
-    .primary { min-height:44px; padding:0 22px; border:0; border-radius:9px;
-      color:#fff; background:var(--brand); font-weight:800; cursor:pointer; }
-    .primary:hover { background:#1d429f; }
-    #who { font-weight:700; color:var(--ink); }
+      padding:32px; box-shadow:0 18px 50px rgba(27,48,84,.07); }
+    h1 { margin:0 0 8px; font-size:28px; letter-spacing:-.8px; }
+    p { color:var(--muted); font-size:14px; line-height:1.55; margin:0 0 24px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; }
+    .tile { display:block; padding:22px; border:1px solid #e5eaf1; border-radius:14px;
+      text-decoration:none; color:var(--ink); background:#fafbff; transition:.15s; }
+    .tile:hover { border-color:var(--brand); background:#f4f7ff; transform:translateY(-2px); }
+    .tile strong { display:block; margin-bottom:6px; font-size:15px; }
+    .tile span { color:var(--muted); font-size:12px; line-height:1.5; }
+    .status-bar { margin-top:20px; padding:12px 14px; border-radius:10px;
+      background:#eef4ff; color:#314b7d; font-size:12px; }
+    .status-bar strong { display:block; margin-bottom:4px; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>Welcome 👋</h1>
-    <p>Signed in as <span id="who">…</span></p>
-    <button class="primary" id="signout">Sign Out</button>
-  </div>
+  <header class="topbar">
+    <a class="brand" href="/dashboard.html"><span class="brand-mark">S</span><span>ShopEase</span></a>
+    <nav class="nav">
+      <a href="/products">Products</a>
+      <a href="/account/orders">Orders</a>
+      <div class="account-menu">
+        <button class="account-btn" id="account-btn" aria-haspopup="true" aria-expanded="false">
+          <span class="avatar" id="avatar">A</span>
+          <span id="account-label">Account</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        <div class="dropdown" id="account-dropdown" role="menu">
+          <a href="/account/profile" role="menuitem">Profile</a>
+          <a href="/account/orders" role="menuitem">Order history</a>
+          <a href="/dashboard.html" role="menuitem">Dashboard</a>
+          <hr />
+          <button id="signout-btn" class="danger" role="menuitem">Sign Out</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="card">
+      <h1>Welcome back 👋</h1>
+      <p>Signed in as <strong id="who">…</strong></p>
+
+      <div class="grid">
+        <a class="tile" href="/account/profile">
+          <strong>Profile</strong>
+          <span>View your personal information and account status.</span>
+        </a>
+        <a class="tile" href="/account/orders">
+          <strong>Order history</strong>
+          <span>See your recent ShopEase orders and delivery status.</span>
+        </a>
+        <a class="tile" href="/products">
+          <strong>Continue shopping</strong>
+          <span>Browse the ShopEase demo catalogue.</span>
+        </a>
+      </div>
+
+      <div class="status-bar" id="session-status">
+        <strong>Session status</strong>
+        Loading…
+      </div>
+    </section>
+  </main>
+
   <script>
-    const API = (window.SHOPEASE_API_BASE || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+    (() => {
+      'use strict';
+      const API = (window.SHOPEASE_API_BASE || '').replace(/\/+$/, '');
+      const $ = (id) => document.getElementById(id);
+      const btn = $('account-btn');
+      const menu = $('account-dropdown');
 
-    fetch(API + '/api/me', { credentials: 'include' })
-      .then(r => r.json())
-      .then(d => {
-        if (!d.success) return location.href = 'signin.html';
-        document.getElementById('who').textContent = d.user.email;
-      })
-      .catch(() => location.href = 'signin.html');
+      // Session guard — if the session isn't valid, redirect to sign-in
+      fetch(API + '/api/session', { credentials: 'include' })
+        .then(r => r.json())
+        .then(d => {
+          if (!d.authenticated) {
+            const reason = d.reason === 'expired' ? 'expired' : 'not_signed_in';
+            return location.replace('/signin.html?reason=' + reason);
+          }
+          const email = d.user.email;
+          $('who').textContent = email;
+          $('account-label').textContent = email.split('@')[0];
+          $('avatar').textContent = (email[0] || 'A').toUpperCase();
+          $('session-status').innerHTML =
+            `<strong>Session status</strong>Active · Session will expire after ${d.inactivityMinutes} minutes of inactivity.`;
+        })
+        .catch(() => location.replace('/signin.html?reason=not_signed_in'));
 
-    document.getElementById('signout').addEventListener('click', async () => {
-      await fetch(API + '/api/signout', { method: 'POST', credentials: 'include' });
-      location.href = 'signin.html';
-    });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = menu.classList.toggle('open');
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      document.addEventListener('click', () => {
+        menu.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+      });
+      menu.addEventListener('click', (e) => e.stopPropagation());
+
+      $('signout-btn').addEventListener('click', async () => {
+        try {
+          await fetch(API + '/api/signout', { method: 'POST', credentials: 'include' });
+        } catch (_) { /* ignore network errors — the session cookie is cleared client-side */ }
+        location.replace('/signin.html?reason=signed_out');
+      });
+    })();
   </script>
 </body>
 </html>

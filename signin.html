@@ -18,7 +18,8 @@
     .topbar { height:72px; display:flex; align-items:center; justify-content:space-between;
       padding:0 clamp(20px,5vw,72px); background:rgba(255,255,255,.88);
       border-bottom:1px solid #e7ebf2; }
-    .brand { display:flex; align-items:center; gap:11px; font-weight:800; font-size:21px; }
+    .brand { display:flex; align-items:center; gap:11px; font-weight:800; font-size:21px;
+      color:var(--ink); text-decoration:none; }
     .brand-mark { width:35px; height:35px; display:grid; place-items:center; color:#fff;
       background:var(--brand); border-radius:11px; font-weight:900; }
     main { width:min(100% - 32px, 460px); margin:56px auto 56px; }
@@ -48,6 +49,8 @@
       border:1px solid #fedf89; }
     .status.success-status { display:block; color:var(--success); background:var(--success-bg);
       border:1px solid #abefc6; }
+    .status.info-status { display:block; color:#314b7d; background:var(--info-bg);
+      border:1px solid #cdddfb; }
     .primary { width:100%; min-height:47px; margin-top:18px; border:0; border-radius:9px;
       color:#fff; background:var(--brand); font-weight:800; cursor:pointer;
       box-shadow:0 7px 15px rgba(40,85,197,.17); transition:background .15s; }
@@ -63,14 +66,17 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-mark">S</span><span>ShopEase</span></div>
-    <div style="color:var(--muted); font-size:13px;">A simple, secure shopping experience</div>
+    <a class="brand" href="/products"><span class="brand-mark">S</span><span>ShopEase</span></a>
+    <a href="/products" style="color:var(--muted); font-size:13px; text-decoration:none;">Browse products →</a>
   </header>
 
   <main>
     <section class="card">
       <h1>Sign in to ShopEase</h1>
       <p class="intro">Access your account and orders.</p>
+
+      <!-- US-003: notice shown when redirected from logout/expiry -->
+      <div id="reason-status" class="status" role="status" aria-live="polite"></div>
 
       <form id="signin-form" novalidate>
         <div class="field">
@@ -91,7 +97,7 @@
         </div>
 
         <button class="primary" id="submit-btn" type="submit">Sign In</button>
-        <p class="form-note">New to ShopEase? <a href="index.html">Create an account</a></p>
+        <p class="form-note">New to ShopEase? <a href="/index.html">Create an account</a></p>
         <div id="form-status" class="status" role="status" aria-live="polite"></div>
       </form>
 
@@ -106,10 +112,27 @@
     (() => {
       'use strict';
 
-      const API_BASE = (window.SHOPEASE_API_BASE || 'http://127.0.0.1:5000').replace(/\/+$/, '');
+      const API_BASE = (window.SHOPEASE_API_BASE || '').replace(/\/+$/, '');
       const $ = (id) => document.getElementById(id);
       const form = $('signin-form');
       let isSubmitting = false;
+
+      // US-003: show why the user landed here
+      const params = new URLSearchParams(location.search);
+      const reason = params.get('reason');
+      if (reason) {
+        const el = $('reason-status');
+        if (reason === 'expired') {
+          el.textContent = 'Your session expired after 30 minutes of inactivity. Please sign in again.';
+          el.className = 'status warn-status';
+        } else if (reason === 'signed_out') {
+          el.textContent = 'You have been signed out securely.';
+          el.className = 'status success-status';
+        } else if (reason === 'not_signed_in') {
+          el.textContent = 'Please sign in to access that page.';
+          el.className = 'status info-status';
+        }
+      }
 
       function setError(fieldId, message) {
         const input = $(fieldId);
@@ -136,7 +159,6 @@
         let ok = true;
         const email = $('email').value.trim();
         const password = $('password').value;
-
         if (!email) { setError('email', 'Email is required.'); ok = false; }
         else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           setError('email', 'Enter a valid email address.'); ok = false;
@@ -177,22 +199,19 @@
 
           if (res.ok && data.success) {
             showStatus('Signed in successfully. Redirecting…', 'success');
-            setTimeout(() => { window.location.href = data.redirectTo || 'dashboard.html'; }, 700);
+            setTimeout(() => { window.location.href = data.redirectTo || '/dashboard.html'; }, 600);
             return;
           }
-
           if (data.errors) {
             if (data.errors.email)    setError('email', data.errors.email);
             if (data.errors.password) setError('password', data.errors.password);
             showStatus('Please fix the highlighted fields.', 'error');
             return;
           }
-
           if (res.status === 423) {
             showStatus(data.message || 'Account temporarily locked.', 'warn');
             return;
           }
-
           if (typeof data.attemptsLeft === 'number') {
             showStatus(`${data.message} (${data.attemptsLeft} attempt(s) left before lockout.)`, 'error');
           } else {

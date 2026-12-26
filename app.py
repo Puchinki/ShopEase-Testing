@@ -1,5 +1,6 @@
-from flask import Flask, request, jsonify, session, send_from_directory
+from flask import Flask, request, jsonify, session, send_from_directory, redirect
 from flask_cors import CORS
+from functools import wraps
 import mysql.connector
 import re, os, hashlib
 from datetime import date, datetime, timedelta
@@ -10,7 +11,7 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE='Lax',
     SESSION_COOKIE_SECURE=False,
-    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),
+    PERMANENT_SESSION_LIFETIME=timedelta(minutes=30),   # US-003: 30-min inactivity
 )
 CORS(app, supports_credentials=True,
      origins=['http://127.0.0.1:5500', 'http://localhost:5500',
@@ -24,6 +25,9 @@ GENERIC_ERROR = 'Invalid email or password.'
 LOCKOUT_ERROR = ('Too many failed attempts. Sign-in is temporarily blocked. '
                  'Please try again after 15 minutes.')
 
+# US-003 constants
+INACTIVITY_MINUTES = 30
+
 # --- MySQL configuration (adjust to your environment) ---
 DB_CONFIG = {
     'host':     os.getenv('DB_HOST', '127.0.0.1'),
@@ -36,7 +40,6 @@ DB_CONFIG = {
 
 
 def db():
-    """Return a MySQL connection with dictionary-style rows."""
     return mysql.connector.connect(**DB_CONFIG)
 
 
@@ -63,7 +66,6 @@ def init_db():
         ''')
         con.commit()
 
-        # Safe migration for existing DBs created before US-002
         cur.execute("""
             SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'registrations'
@@ -84,6 +86,74 @@ def error(message, status=400, field=None):
         body['field'] = field
     return jsonify(body), status
 
+
+# ══════════════════════════════════════════════════════════════════
+# US-003 — Session helpers
+# ══════════════════════════════════════════════════════════════════
+
+def _session_expired():
+    """Return True if the session has exceeded the inactivity window."""
+    last = session.get('last_activity')
+    if not last:
+        return True
+    try:
+        last_dt = datetime.fromisoformat(last)
+    except (TypeError, ValueError):
+        return True
+    return datetime.utcnow() - last_dt > timedelta(minutes=INACTIVITY_MINUTES)
+
+
+def touch_session():
+    """Record the current time as the last activity timestamp."""
+    session['last_activity'] = datetime.utcnow().isoformat()
+    session.permanent = True
+
+
+def current_user():
+    """Return session user dict if authenticated AND not expired, else None."""
+    if 'user' not in session:
+        return None
+    if _session_expired():
+        session.clear()
+        return None
+    return session['user']
+
+
+def login_required_api(fn):
+    """Decorator for JSON APIs → 401 with reason when not authenticated."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if 'user' not in session:
+            return jsonify({'success': False,
+                            'message': 'Not authenticated.',
+                            'reason': 'not_signed_in'}), 401
+        if _session_expired():
+            session.clear()
+            return jsonify({'success': False,
+                            'message': 'Session expired.',
+                            'reason': 'expired'}), 401
+        touch_session()
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+def login_required_page(fn):
+    """Decorator for HTML pages → redirect to signin.html?reason=... when not authenticated."""
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if 'user' not in session:
+            return redirect('/signin.html?reason=not_signed_in')
+        if _session_expired():
+            session.clear()
+            return redirect('/signin.html?reason=expired')
+        touch_session()
+        return fn(*args, **kwargs)
+    return wrapper
+
+
+# ══════════════════════════════════════════════════════════════════
+# US-001 — Registration, OTP verification, user lookup
+# ══════════════════════════════════════════════════════════════════
 
 def validate(payload):
     required = ['firstName', 'lastName', 'dob', 'email', 'mobile',
@@ -131,15 +201,11 @@ def validate(payload):
     return None
 
 
-# ══════════════════════════════════════════════════════════════════
-# US-001 — Registration, OTP verification, user lookup
-# ══════════════════════════════════════════════════════════════════
-
 @app.get('/api/health')
 def health():
     return jsonify({
         'success': True,
-        'service': 'ShopEase US-001 + US-002 API',
+        'service': 'ShopEase US-001 + US-002 + US-003 API',
         'database': 'MySQL',
         'status': 'running',
     })
@@ -325,20 +391,17 @@ def signin():
         ''', (email,))
         user = cur.fetchone()
 
-        # No email-existence disclosure: unknown OR non-ACTIVE → same message
         if not user or user['status'] != 'ACTIVE':
             return error(GENERIC_ERROR, 401)
 
         now = datetime.utcnow()
 
-        # Lockout still active?
         if user['lockout_until'] and now < user['lockout_until']:
             remaining = int((user['lockout_until'] - now).total_seconds())
             return jsonify({'success': False,
                             'message': LOCKOUT_ERROR,
                             'remainingSeconds': remaining}), 423
 
-        # Lockout expired → reset counters
         if user['lockout_until'] and now >= user['lockout_until']:
             cur = con.cursor()
             cur.execute('UPDATE registrations SET failed_attempts=0, '
@@ -347,7 +410,6 @@ def signin():
             user['failed_attempts'] = 0
             user['lockout_until'] = None
 
-        # Case-sensitive password compare (SHA-256 is exact)
         if pw_hash != user['password_hash']:
             attempts = user['failed_attempts'] + 1
             if attempts >= MAX_ATTEMPTS:
@@ -371,7 +433,6 @@ def signin():
                 'attemptsLeft': MAX_ATTEMPTS - attempts,
             }), 401
 
-        # ✅ Success — reset counter
         cur = con.cursor()
         cur.execute('UPDATE registrations SET failed_attempts=0, '
                     'lockout_until=NULL WHERE id=%s', (user['id'],))
@@ -379,8 +440,11 @@ def signin():
     finally:
         con.close()
 
+    # US-002 + US-003: start session with activity timestamp
+    session.clear()
     session.permanent = True
     session['user'] = {'id': user['id'], 'email': user['email']}
+    touch_session()
 
     return jsonify({
         'success': True,
@@ -391,20 +455,100 @@ def signin():
 
 
 @app.get('/api/me')
+@login_required_api
 def me():
-    if 'user' not in session:
-        return error('Not authenticated.', 401)
-    return jsonify({'success': True, 'user': session['user']})
-
-
-@app.post('/api/signout')
-def signout():
-    session.clear()
-    return jsonify({'success': True, 'message': 'Signed out.'})
+    return jsonify({
+        'success': True,
+        'user': session['user'],
+        'lastActivity': session.get('last_activity'),
+        'inactivityMinutes': INACTIVITY_MINUTES,
+    })
 
 
 # ══════════════════════════════════════════════════════════════════
-# Static HTML pages served from Flask
+# US-003 — Sign out & session management
+# ══════════════════════════════════════════════════════════════════
+
+@app.post('/api/signout')
+def signout():
+    """Invalidate session server-side. Safe to call when not signed in."""
+    session.clear()
+    resp = jsonify({'success': True,
+                    'message': 'You have been signed out securely.'})
+    resp.delete_cookie('session')
+    return resp
+
+
+@app.get('/api/session')
+def session_status():
+    """Public endpoint — tells the client whether the session is active."""
+    if 'user' not in session:
+        return jsonify({'success': True, 'authenticated': False,
+                        'reason': 'not_signed_in'})
+    if _session_expired():
+        session.clear()
+        return jsonify({'success': True, 'authenticated': False,
+                        'reason': 'expired'})
+    return jsonify({
+        'success': True,
+        'authenticated': True,
+        'user': session['user'],
+        'lastActivity': session.get('last_activity'),
+        'inactivityMinutes': INACTIVITY_MINUTES,
+    })
+
+
+# ══════════════════════════════════════════════════════════════════
+# US-003 — Protected API endpoints (profile & orders)
+# ══════════════════════════════════════════════════════════════════
+
+@app.get('/api/account/profile')
+@login_required_api
+def account_profile():
+    user_id = session['user']['id']
+    con = db()
+    try:
+        cur = con.cursor(dictionary=True)
+        cur.execute('''
+            SELECT id, first_name, last_name, dob, email, mobile,
+                   status, created_at
+            FROM registrations WHERE id=%s
+        ''', (user_id,))
+        row = cur.fetchone()
+    finally:
+        con.close()
+
+    if not row:
+        session.clear()
+        return error('Account no longer exists.', 401)
+
+    if isinstance(row.get('dob'), date):
+        row['dob'] = row['dob'].isoformat()
+    if isinstance(row.get('created_at'), datetime):
+        row['created_at'] = row['created_at'].isoformat()
+
+    return jsonify({'success': True, 'profile': row})
+
+
+@app.get('/api/account/orders')
+@login_required_api
+def account_orders():
+    # Demo orders — no real order table in this training build.
+    demo_orders = [
+        {'id': 'ORD-1001', 'date': '2025-01-12', 'status': 'Delivered',
+         'total': 2499.00, 'items': 3},
+        {'id': 'ORD-1002', 'date': '2025-02-03', 'status': 'Shipped',
+         'total': 799.50, 'items': 1},
+        {'id': 'ORD-1003', 'date': '2025-03-21', 'status': 'Processing',
+         'total': 1299.00, 'items': 2},
+    ]
+    return jsonify({'success': True,
+                    'orders': demo_orders,
+                    'user': session['user']})
+
+
+# ══════════════════════════════════════════════════════════════════
+# Static HTML pages
 # ══════════════════════════════════════════════════════════════════
 
 @app.get('/')
@@ -419,8 +563,30 @@ def serve_signin():
 
 
 @app.get('/dashboard.html')
+@login_required_page
 def serve_dashboard():
     return send_from_directory(os.path.dirname(os.path.abspath(__file__)), 'dashboard.html')
+
+
+@app.get('/account/profile')
+@app.get('/account_profile.html')
+@login_required_page
+def serve_account_profile():
+    return send_from_directory(os.path.dirname(os.path.abspath(__file__)), 'account_profile.html')
+
+
+@app.get('/account/orders')
+@app.get('/account_orders.html')
+@login_required_page
+def serve_account_orders():
+    return send_from_directory(os.path.dirname(os.path.abspath(__file__)), 'account_orders.html')
+
+
+@app.get('/products')
+@app.get('/products.html')
+def serve_products():
+    """Public page — accessible after logout, per US-003."""
+    return send_from_directory(os.path.dirname(os.path.abspath(__file__)), 'products.html')
 
 
 if __name__ == '__main__':

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopEase | Products</title>
+  <style>
+    :root { --ink:#182230; --muted:#667085; --brand:#2855c5; --brand-dark:#1d429f;
+      --radius:16px;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; color:var(--ink);
+      background:linear-gradient(145deg,#f4f7ff 0%,#f9fbff 45%,#eef3fa 100%); }
+    .topbar { height:72px; display:flex; align-items:center; justify-content:space-between;
+      padding:0 clamp(20px,5vw,72px); background:rgba(255,255,255,.88);
+      border-bottom:1px solid #e7ebf2; }
+    .brand { display:flex; align-items:center; gap:11px; font-weight:800; font-size:21px;
+      color:var(--ink); text-decoration:none; }
+    .brand-mark { width:35px; height:35px; display:grid; place-items:center; color:#fff;
+      background:var(--brand); border-radius:11px; font-weight:900; }
+    .nav { display:flex; align-items:center; gap:18px; font-size:13px; }
+    .nav a { color:var(--muted); text-decoration:none; font-weight:600; }
+    .nav a:hover { color:var(--brand); }
+    .nav .signin-link { padding:8px 14px; border:1px solid var(--brand);
+      border-radius:10px; color:var(--brand); }
+    main { width:min(100% - 32px, 980px); margin:42px auto 56px; }
+    h1 { margin:0 0 8px; font-size:28px; letter-spacing:-.8px; }
+    p.intro { margin:0 0 26px; color:var(--muted); font-size:14px; line-height:1.55; }
+    .notice { margin-bottom:20px; padding:12px 14px; border-radius:10px;
+      background:#eef4ff; color:#314b7d; font-size:12px; line-height:1.5; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:16px; }
+    .product { background:#fff; border:1px solid #e5eaf1; border-radius:14px;
+      padding:18px; box-shadow:0 8px 24px rgba(27,48,84,.05); }
+    .thumb { height:120px; border-radius:10px; background:linear-gradient(135deg,#dbe5ff,#eef4ff);
+      display:grid; place-items:center; font-size:38px; margin-bottom:12px; }
+    .product h3 { margin:0 0 6px; font-size:14px; }
+    .product .price { color:var(--brand); font-weight:800; font-size:15px; margin-bottom:10px; }
+    .product .desc { color:var(--muted); font-size:12px; line-height:1.5; margin-bottom:12px; }
+    .product .view { display:inline-block; padding:8px 14px; border:1px solid var(--brand);
+      color:var(--brand); border-radius:9px; text-decoration:none; font-weight:700; font-size:12px; }
+    .product .view:hover { background:var(--brand); color:#fff; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/products"><span class="brand-mark">S</span><span>ShopEase</span></a>
+    <nav class="nav">
+      <a href="/products">Products</a>
+      <a href="/signin.html" class="signin-link">Sign in</a>
+      <a href="/index.html">Create account</a>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Browse ShopEase</h1>
+    <p class="intro">Public product catalogue — available even after you sign out.</p>
+
+    <div class="notice">
+      <strong>US-003 behaviour:</strong> this page is public. You can browse it before sign-in,
+      after sign-out, and after session expiry. Only protected pages
+      (<code>/account/profile</code>, <code>/account/orders</code>) require authentication.
+    </div>
+
+    <div class="grid">
+      <div class="product">
+        <div class="thumb">🎧</div>
+        <h3>Wireless Headphones</h3>
+        <div class="price">₹2,499.00</div>
+        <div class="desc">Over-ear, noise-isolating, 20-hr battery.</div>
+        <a class="view" href="/products#headphones">View details</a>
+      </div>
+      <div class="product">
+        <div class="thumb">⌚</div>
+        <h3>Fitness Smartwatch</h3>
+        <div class="price">₹4,899.00</div>
+        <div class="desc">Heart-rate, GPS, 5-day battery.</div>
+        <a class="view" href="/products#smartwatch">View details</a>
+      </div>
+      <div class="product">
+        <div class="thumb">👟</div>
+        <h3>Running Shoes</h3>
+        <div class="price">₹1,299.00</div>
+        <div class="desc">Lightweight mesh, all-terrain sole.</div>
+        <a class="view" href="/products#shoes">View details</a>
+      </div>
+      <div class="product">
+        <div class="thumb">🎒</div>
+        <h3>Travel Backpack</h3>
+        <div class="price">₹899.50</div>
+        <div class="desc">30L water-resistant daypack.</div>
+        <a class="view" href="/products#backpack">View details</a>
+      </div>
+      <div class="product">
+        <div class="thumb">☕</div>
+        <h3>Coffee Maker</h3>
+        <div class="price">₹3,299.00</div>
+        <div class="desc">12-cup drip, auto-shutoff.</div>
+        <a class="view" href="/products#coffee">View details</a>
+      </div>
+      <div class="product">
+        <div class="thumb">📷</div>
+        <h3>Instant Camera</h3>
+        <div class="price">₹5,799.00</div>
+        <div class="desc">Pocket-size, auto-flash, 12 shots.</div>
+        <a class="view" href="/products#camera">View details</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

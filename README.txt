@@ -1,7 +1,7 @@
-SHOPEASE US-001 + US-002 BACKEND (LOCAL PRACTICE)
-==================================================
+SHOPEASE US-001 + US-002 + US-003 BACKEND (LOCAL PRACTICE)
+===========================================================
 
-Requirements: Python 3.9+
+Requirements: Python 3.9+ and a running MySQL server
 
 1) Open a terminal in this folder.
 2) (Recommended) Create and activate a virtual environment:
@@ -11,96 +11,91 @@ Requirements: Python 3.9+
                 source .venv/bin/activate
 3) Install dependencies:
    py -m pip install -r requirements.txt
-4) Start the API:
+4) Ensure the MySQL database exists:
+   CREATE DATABASE IF NOT EXISTS shopease
+     CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+5) Start the API:
    py app.py
-5) Keep the terminal open. API base URL: http://127.0.0.1:5000
-6) Check in browser: http://127.0.0.1:5000/api/health
+6) Keep the terminal open. Base URL: http://127.0.0.1:5000
+7) Health check: http://127.0.0.1:5000/api/health
 
 
-FRONTEND PAGES (open in browser)
---------------------------------
-Registration  : index.html
-Sign-In       : signin.html    (US-002, new)
-Dashboard     : dashboard.html (US-002, new — protected)
+FRONTEND PAGES (all served by Flask)
+------------------------------------
+Public pages:
+  /                    → index.html        (US-001 registration)
+  /index.html          → index.html
+  /signin.html         → signin.html       (US-002 sign-in)
+  /products            → products.html     (US-003 public catalogue)
 
-You can either:
-  a) Open these HTML files via VS Code Live Server (usually http://127.0.0.1:5500), OR
-  b) Open http://127.0.0.1:5000/signin.html and /dashboard.html directly from Flask.
+Protected pages (require an active session):
+  /dashboard.html      → dashboard.html    (landing page + account menu)
+  /account/profile     → account_profile.html
+  /account/orders      → account_orders.html
 
-CORS in app.py already allows both http://127.0.0.1:5500 and http://localhost:5500.
-If your Live Server uses a different port, add it to the origins=[...] list in app.py.
+Protected pages redirect to /signin.html?reason=... when:
+  - the user is not signed in          → reason=not_signed_in
+  - the session has expired (>30 min)  → reason=expired
 
 
 POSTMAN ENDPOINTS
 -----------------
 US-001:
-GET  http://127.0.0.1:5000/api/health
-POST http://127.0.0.1:5000/api/register
-POST http://127.0.0.1:5000/api/verify-otp
-GET  http://127.0.0.1:5000/api/users/1
-POST http://127.0.0.1:5000/api/test/reset
+GET  /api/health
+POST /api/register
+POST /api/verify-otp
+GET  /api/users/<id>
+POST /api/test/reset
 
-US-002 (new):
-POST http://127.0.0.1:5000/api/signin
-GET  http://127.0.0.1:5000/api/me           (session cookie required)
-POST http://127.0.0.1:5000/api/signout
+US-002:
+POST /api/signin
+GET  /api/me                 (session cookie required)
+POST /api/signout
+
+US-003:
+GET  /api/session            (public; tells if session is active/expired)
+GET  /api/account/profile    (protected)
+GET  /api/account/orders     (protected)
 
 
-US-001 — REGISTER request (Body > raw > JSON)
----------------------------------------------
-{
-  "firstName": "Asha",
-  "lastName": "Sharma",
-  "dob": "1995-04-15",
-  "email": "asha.demo@example.com",
-  "mobile": "9876543210",
-  "password": "Test@1234",
-  "confirmPassword": "Test@1234",
-  "termsAccepted": true
-}
-Returns HTTP 201 + userId. Account status is PENDING until OTP verification.
-
-US-001 — VERIFY request (Body > raw > JSON)
--------------------------------------------
-{ "userId": 1, "otp": "123456" }
-Returns HTTP 200 and ACTIVE status.
-
-US-002 — SIGN-IN request (Body > raw > JSON)
---------------------------------------------
-{ "email": "asha.demo@example.com", "password": "Test@1234" }
-Returns HTTP 200 with session cookie on success.
-
-US-002 rules:
-- Email is case-insensitive; password is case-sensitive.
-- Wrong email AND wrong password both return "Invalid email or password."
-  (no field-existence disclosure).
-- 5 consecutive wrong passwords → account locked for 15 minutes (HTTP 423).
-- Lockout is per-account (registrations.failed_attempts + lockout_until).
-- Successful sign-in resets the counter and starts a 30-minute session cookie.
-- Account must be ACTIVE (OTP-verified) to sign in. PENDING accounts get the
-  same generic message.
+SESSION RULES (US-003)
+----------------------
+- Session lifetime: 30 minutes of inactivity.
+- Every successful API call to a protected endpoint refreshes the activity
+  timestamp (sliding window).
+- Signing out clears the server-side session AND the client cookie.
+- Signing out a non-authenticated user is a no-op and returns success.
+- Protected API endpoints return HTTP 401 with reason:
+    "not_signed_in"  → no session
+    "expired"        → session existed but inactivity window exceeded
+- Protected HTML pages return HTTP 302 to /signin.html?reason=...
+- Public pages (/, /index.html, /signin.html, /products) never redirect
+  and remain accessible before sign-in, after sign-out, and after expiry.
 
 
 MANUAL TEST FLOW
 ----------------
-1. Open index.html → click "Reset all demo accounts" (optional, clears DB)
+1. http://127.0.0.1:5000/ → Reset all demo accounts (optional)
 2. Register Asha (asha.demo@example.com / Test@1234) → verify OTP 123456
-3. Open signin.html → sign in with the same credentials
-4. Land on dashboard.html → click Sign Out → back to signin.html
-
-Tricky cases:
-- 5 × wrong password → 6th attempt (even with correct password) returns 423.
-- Wait 15 min OR click "Reset all demo accounts" → account unlocks.
-- Unverified (PENDING) account → generic "Invalid email or password."
-- Email in UPPERCASE (ASHA.DEMO@EXAMPLE.COM) → still succeeds.
-- Password in different case (test@1234) → fails (case-sensitive).
+3. Sign in → land on /dashboard.html
+4. Click "Orders" in the top nav → /account/orders (protected, works)
+5. Open the account menu → Sign Out
+   → redirected to /signin.html?reason=signed_out
+6. Press browser Back (or open /account/orders directly)
+   → redirected to /signin.html?reason=not_signed_in
+7. Open /products → works fine (public page)
+8. Sign in again, wait 30 min (or simulate expiry), revisit /account/profile
+   → redirected to /signin.html?reason=expired
+9. POST /api/account/orders with the expired session
+   → 401 JSON with reason: "expired"
 
 
 IMPORTANT DEMO LIMITATIONS
 --------------------------
-- OTP is fixed to 123456 and returned in the registration response. No SMS.
+- OTP is fixed to 123456. No SMS/email is sent.
 - Passwords use SHA-256 (demo only). Use Argon2/bcrypt/scrypt in production.
-- Flask signed-cookie sessions (no Redis). Fine for local practice only.
+- Sessions use Flask's signed cookies. For multi-user production, use a
+  server-side session store (Redis/DB) so logout truly invalidates sessions
+  across devices.
 - /api/users/<id> and /api/test/reset are test helpers — never expose in prod.
 - Do not commit the SECRET_KEY or DB password; use environment variables.
-- CORS origins list in app.py must match your frontend port exactly.
